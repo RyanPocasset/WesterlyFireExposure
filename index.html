@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Westerly Fire Exposure Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+/* VOICE: a fire-service pre-incident planning sheet: plain, exact, nothing decorative
+   IDEA: the department's map book page, one big map plus a run card for whatever building you tap
+   PICTURE: every footprint coloured by exposure over August 2025 NAIP imagery, district line on top
+   COLOUR and TYPE: AGIKS paper and ink greens, a four-step Low to Very High fire ramp; Newsreader titles, Public Sans text
+   LAYOUT: finding as title with rating chips, then map left and run card + ranked list right; stacks under 900px */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f2f4f0,#121815);--panel:light-dark(#ffffff,#18201c);--ink:light-dark(#1c2620,#e2e9e4);
+ --muted:light-dark(#56665d,#9aaba1);--rule:light-dark(#d5dbd3,#2d3a33);--accent:light-dark(#2c6a4c,#7cc09b);
+ --mapbg:light-dark(#dfe4dc,#1d2521);--track:light-dark(#e6eae4,#26302b);
+ --r0:#cfd9d1;--r1:#f2c94c;--r2:#ee7d22;--r3:#c62a1c;
+ --fd:"Newsreader",Georgia,"Times New Roman",serif;--fb:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--fb);overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.head{padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.credit{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.01em}
+.credit b{color:var(--accent)}
+h1{font:600 clamp(28px,3.3vw,44px)/1.07 var(--fd);margin:.35em 0 .3em;max-width:24ch;text-wrap:balance}
+.deck{margin:0;max-width:70ch;color:var(--muted);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:stretch}
+.chip{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 14px 6px 8px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.chip i{width:22px;height:22px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.25)}
+.chip b{font-size:20px;line-height:1}.chip span{font-size:14px;color:var(--muted)}
+.chip[aria-pressed=false]{opacity:.45}.chip[aria-pressed=false] i{background:transparent!important}
+.stat{display:flex;flex-direction:column;justify-content:center;padding:4px 12px;font-size:14px;color:var(--muted);border-left:2px solid var(--rule)}
+.stat b{font-size:18px;color:var(--ink)}
+.wrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(330px,1fr);gap:0;align-items:start}
+.mapcol{position:sticky;top:0;height:min(86vh,980px);border-right:1px solid var(--rule)}
+#map{position:absolute;inset:0;background:var(--mapbg);font:14px/1.4 var(--fb)}
+.tools{position:absolute;z-index:800;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
+.tools label{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px;border-radius:8px;background:var(--panel);color:var(--ink);font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
+.tools input{width:18px;height:18px;accent-color:var(--accent)}
+.legend{position:absolute;z-index:800;right:12px;bottom:12px;background:var(--panel);color:var(--ink);padding:10px 12px;border-radius:8px;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:240px}
+.legend div{display:flex;gap:8px;align-items:center;margin:2px 0}.legend i{width:14px;height:14px;border-radius:3px;flex:none}
+#loading{position:absolute;z-index:900;left:50%;top:14px;transform:translateX(-50%);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:8px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.side{padding:18px max(2.5vw,16px) 40px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:16px 18px}
+.card.empty{color:var(--muted)}
+.top{display:flex;gap:14px;align-items:center}
+.score{flex:none;width:78px;height:78px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#1c2620;border:1px solid rgba(0,0,0,.2)}
+.score b{font:600 34px/1 var(--fd)}.score span{font-size:12px;font-weight:600}
+.s0{background:var(--r0)}.s1{background:var(--r1)}.s2{background:var(--r2)}.s3{background:var(--r3);color:#fff}
+.card h2{font:600 22px/1.15 var(--fd);margin:0}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+.bars{margin:14px 0 4px;display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:10.5em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:14px}
+.bar .t{height:10px;background:var(--track);border-radius:5px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--accent)}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+dl.facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:5px 12px;margin:14px 0 6px;font-size:14px}
+dl.facts dt{color:var(--muted)}dl.facts dd{margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:500 15px var(--fb);cursor:pointer}
+button.b:focus-visible,.chip:focus-visible,input:focus-visible,li:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.listbox{margin-top:22px}
+.listbox h2{font:600 22px/1.2 var(--fd);margin:0 0 10px}
+.lh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lh input[type=search]{flex:1 1 220px;min-height:44px;font:16px var(--fb);padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink)}
+.lh label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);min-height:44px}
+.lh label input{width:18px;height:18px;accent-color:var(--accent)}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0}
+ol#list{list-style:none;padding:0;margin:10px 0 0;border-top:1px solid var(--rule)}
+#list li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 12px;padding:9px 4px;border-bottom:1px solid var(--rule);cursor:pointer}
+#list li:hover,#list li.on{background:var(--panel)}
+#list .bd{grid-row:span 2;align-self:center;width:44px;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#1c2620}
+#list .bd.s3{color:#fff}
+#list .ad{font-weight:600}#list .wy{font-size:13px;color:var(--muted)}
+.empty-list{padding:14px 4px;color:var(--muted)}
+details.methods{margin-top:26px;border-top:1px solid var(--rule);padding-top:12px}
+details.methods summary{font:600 20px var(--fd);cursor:pointer;min-height:44px;display:flex;align-items:center}
+details.methods h3{font:600 17px var(--fb);margin:18px 0 6px}
+details.methods p,details.methods li{font-size:15px;max-width:70ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted)}td.n{text-align:right;white-space:nowrap}
+footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-top:1px solid var(--rule)}
+.leaflet-container{font-family:var(--fb)}
+.leaflet-tooltip{font:13px var(--fb);padding:3px 7px}
+.leaflet-bar a{color:#1c2620}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.mapcol{position:relative;height:64vh;border-right:0;border-bottom:1px solid var(--rule)}.legend{display:none}}
+@media(max-width:600px){.stat{display:none}.bar{grid-template-columns:8.5em minmax(0,1fr) 3.4em}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band head">
+  <div class="credit"><b>PPLT · AGIKS</b> &nbsp;·&nbsp; Westerly Fire District &nbsp;·&nbsp; pre-incident planning</div>
+  <h1>1,718 buildings in the Westerly Fire District rate High or Very High for wildfire exposure</h1>
+  <p class="deck">Every building over 400 sq ft, scored 0–100 on the fuel it would have to survive: woody cover within 30 and 100 ft, the nearest stand of woods, brush, field or marsh, trees over the roof, and slope. Built from 2022 LiDAR and August 2025 aerial imagery. A screening tool for planning and outreach, not a field inspection.</p>
+  <div class="chips" id="chips">
+    <button class="chip" data-r="3" aria-pressed="true"><i class="s3"></i><b id="c3">350</b><span>Very High</span></button>
+    <button class="chip" data-r="2" aria-pressed="true"><i class="s2"></i><b id="c2">1,368</b><span>High</span></button>
+    <button class="chip" data-r="1" aria-pressed="true"><i class="s1"></i><b id="c1">2,754</b><span>Moderate</span></button>
+    <button class="chip" data-r="0" aria-pressed="true"><i class="s0"></i><b id="c0">2,817</b><span>Low</span></button>
+    <div class="stat"><b id="w100">2,104</b>within 100 ft of continuous wildland</div>
+    <div class="stat"><b id="w10">318</b>with it within 10 ft</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="mapcol">
+    <div id="map" role="application" aria-label="Map of scored buildings in the Westerly Fire District"></div>
+    <div id="loading">Loading map…</div>
+    <div class="tools">
+      <label><input type="checkbox" id="tImg" checked> Imagery</label>
+      <label><input type="checkbox" id="tFuel"> Wildland fuel</label>
+      <label><input type="checkbox" id="tRoads" checked> Roads</label>
+      <label><input type="checkbox" id="tHyd"> Hydrants</label>
+    </div>
+    <div class="legend" id="legend" hidden></div>
+  </section>
+
+  <aside class="side">
+    <article class="card empty" id="card" aria-live="polite">
+      <p style="margin:0">Tap any building on the map, or pick one from the list, to see its score and what drives it.</p>
+    </article>
+
+    <section class="listbox">
+      <h2>Highest exposure first</h2>
+      <div class="lh">
+        <input type="search" id="q" placeholder="Search an address or street" aria-label="Search an address or street">
+        <label><input type="checkbox" id="addrOnly" checked> E-911 addresses only</label>
+        <button class="b" id="copy">Copy list</button>
+      </div>
+      <p class="note" id="lnote">Loading…</p>
+      <ol id="list"></ol>
+      <button class="b" id="more" hidden>Show more</button>
+    </section>
+
+    <details class="methods">
+      <summary>How the score works</summary>
+      <p>Each building over 400 sq ft gets points for five things a wildfire uses to reach a house. Points add to a score out of 100.</p>
+      <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Factor</th><th>What is measured</th><th>Points</th></tr></thead>
+        <tbody>
+          <tr><td>Nearest continuous wildland</td><td>Distance from the walls to the nearest 5-acre-plus stand of woods, brush, field, marsh or swamp, or wooded 1-acre-plus house lots. Within 10 ft 35, 30 ft 30, 100 ft 22, 200 ft 12, 400 ft 5. Scaled by fuel (conifer, brush 1.0; marsh 0.9; hardwood, wooded lots 0.85; grass 0.8; swamp 0.6) and by stand size (50 ac+ 1.0; 12–50 ac 0.9; 5–12 ac 0.8).</td><td class="n">up to 35</td></tr>
+          <tr><td>Woody fuel 5–30 ft</td><td>Share of the ring 5–30 ft from the walls covered by trees or shrubs.</td><td class="n">25 at 60%+</td></tr>
+          <tr><td>Woody fuel 30–100 ft</td><td>Same, for the ring 30–100 ft out.</td><td class="n">15 at 70%+</td></tr>
+          <tr><td>Trees over the roof</td><td>Share of the roof with canopy above it, from LiDAR pulses that hit branches before the roof. The first 5% is ignored as edge noise.</td><td class="n">15 at 30%+</td></tr>
+          <tr><td>Above the fuel</td><td>The house sits 1.5 m or more above woody fuel 30–100 ft out on an 8% slope (5 points), or 3 m above on 15% (10 points).</td><td class="n">5 or 10</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>Ratings: Low 0–19, Moderate 20–39, High 40–59, Very High 60 and up. The weights are starting values; tune them against where fires have actually run.</p>
+      <h3>What it does not see</h3>
+      <ul>
+        <li>The first 5 ft around the house: mulch, decks, woodpiles, gutters, vents, and what the house is built of. Those need eyes on site.</li>
+        <li>Change since the data was captured. Tree heights come from spring 2022 LiDAR, greenness from August 2025 imagery, land cover from 2020 and wetland types from 1988 (corrected with LiDAR canopy height where they disagree).</li>
+        <li>Outbuildings under 400 sq ft are not scored, but they count as exposure next to a house. 849 scored buildings have no E-911 address; most are garages or barns and show the nearest address instead.</li>
+        <li>The district outline is RIDEM's forest-fire layer for Westerly Fire (11.4 sq mi). Check it against the department's own response map.</li>
+      </ul>
+      <p><b>Handle with care:</b> address-level scores are for department planning and homeowner outreach. They are not an inspection or an insurance rating, so keep this page inside the department.</p>
+      <h3>Sources</h3>
+      <p>USGS 3DEP Rhode Island Statewide 2022 LiDAR (about 8 points per m² used); USDA NAIP August 2025 via Microsoft Planetary Computer; RIGIS 2022 building footprints, E-911 addresses, roads and hydrants, 2020 land use and land cover, wetlands; RIDEM Forest Fire Program municipal fire districts.</p>
+    </details>
+  </aside>
+</main>
+<footer>Prepared by the Pocasset Pokanoket Land Trust, Advanced Geospatial Initiative (PPLT · AGIKS), December 2026. Imagery: USDA NAIP 2025. Elevation: USGS 3DEP. Data: RIGIS, RIDEM.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const FUEL=["—","Conifer / mixed forest","Hardwood forest","Brush / old field","Grass / hay field","Marsh / wet meadow","Wooded or shrub swamp","Wooded house lots (1+ ac)"];
+const FCOL=["#000","#2f5d3a","#7a9a35","#b8973a","#dcc57e","#7cb9a3","#4b7c74","#a2b878"];
+const RN=["Low","Moderate","High","Very High"];
+const RCOL=["#cfd9d1","#f2c94c","#ee7d22","#c62a1c"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n).toLocaleString("en-US");
+const loadEl=$("loading");
+const setLoad=t=>{loadEl.textContent=t;loadEl.hidden=!t};
+let B=[],CH=null,on=new Set([0,1,2,3]),q="",addrOnly=true,shown=120,sel=-1,filtered=[];
+
+async function getJSON(url,label){
+  const r=await fetch(url);
+  if(!r.ok) throw new Error(url+" returned "+r.status);
+  if(!r.body||!label) return r.json();
+  const rd=r.body.getReader();let got=0;const parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;setLoad(label+" "+(got/1e6).toFixed(1)+" MB");}
+  return JSON.parse(await new Blob(parts).text());
+}
+
+const map=L.map("map",{preferCanvas:true,attributionControl:false,minZoom:12,maxZoom:20,zoomSnap:0.5});
+for(const [p,z] of [["img",250],["fuel",330],["roads",360],["bldg",400],["hyd",420],["selp",450]]) map.createPane(p).style.zIndex=z;
+const rB=L.canvas({pane:"bldg",tolerance:2}),rR=L.canvas({pane:"roads",tolerance:4}),rF=L.canvas({pane:"fuel"}),rH=L.canvas({pane:"hyd"});
+map.setView([41.372,-71.82],13);
+const imgG=L.layerGroup().addTo(map),roadG=L.layerGroup().addTo(map),fuelG=L.layerGroup(),hydG=L.layerGroup(),selG=L.layerGroup().addTo(map);
+const dotG=[0,1,2,3].map(()=>L.layerGroup()),polyG=[0,1,2,3].map(()=>L.layerGroup());
+let mode="dot";
+function applyVis(){
+  for(const r of [0,1,2,3]){map.removeLayer(dotG[r]);map.removeLayer(polyG[r]);}
+  for(const r of [0,1,2,3]) if(on.has(r)) map.addLayer((mode==="poly"?polyG:dotG)[r]);
+}
+map.on("zoomend",()=>{const m=map.getZoom()>=15.5?"poly":"dot";if(m!==mode){mode=m;applyVis();}});
+const loaded=new Set();
+function loadChunks(){
+  if(!CH||!$("tImg").checked||map.getZoom()<14.5) return;
+  const vb=map.getBounds().pad(0.2);
+  for(const [fn,bb] of CH.c){if(loaded.has(fn))continue;const lb=L.latLngBounds(bb);if(vb.intersects(lb)){L.imageOverlay("img/"+fn,lb,{pane:"img",interactive:false}).addTo(imgG);loaded.add(fn);}}
+}
+map.on("moveend zoomend",loadChunks);
+new ResizeObserver(()=>map.invalidateSize()).observe($("map"));
+
+function why(b){
+  const p=[];
+  if(b.pw>=12&&b.f) p.push(FUEL[b.f].toLowerCase()+(b.dw<=10?" right at the walls":" "+b.dw+" ft away"));
+  if(b.p1>=12) p.push(b.w1+"% woody within 30 ft");
+  if(b.pr>=6) p.push("trees over "+b.ro+"% of roof");
+  if(b.ps) p.push("sits above the fuel");
+  if(!p.length) p.push(b.w1+"% woody within 30 ft, wildland "+(b.dw>=2400?"over 2,400":fmt(b.dw))+" ft");
+  return p.join(" · ");
+}
+const label=b=>b.a||(b.n?"Outbuilding near "+b.n:"No E-911 address");
+
+function card(b){
+  const c=$("card");c.classList.remove("empty");
+  const bars=[["Nearest wildland",b.pw,35],["Woody 5–30 ft",b.p1,25],["Woody 30–100 ft",b.p2,15],["Trees over roof",b.pr,15],["Above the fuel",b.ps,10]]
+   .map(([t,v,m])=>`<div class="bar"><span>${t}</span><span class="t"><i style="width:${Math.round(100*v/m)}%"></i></span><em>${Math.round(v)}/${m}</em></div>`).join("");
+  const wild=b.f?`${b.dw<=10?"Within 10 ft":fmt(b.dw)+" ft"} · ${FUEL[b.f]} · ${fmt(b.pa)} ac stand`:"None within half a mile";
+  const behind=b.fb?`${FUEL[b.fb]} (${b.wb}% of the 100 ft circle)`:"None";
+  const sub=b.a?(b.ac>1?b.ac+" addresses on this footprint · ":"")+fmt(b.sq)+" sq ft footprint":(b.n?"No E-911 point on this footprint · nearest address "+esc(b.n):"No E-911 point nearby")+" · "+fmt(b.sq)+" sq ft";
+  c.innerHTML=`<div class="top"><div class="score s${b.r}"><b>${b.s}</b><span>${RN[b.r]}</span></div><div><h2>${esc(b.a||"Unaddressed building")}</h2><p class="sub">${b.a?esc(sub):sub}</p></div></div>
+   <div class="bars">${bars}</div>
+   <dl class="facts">
+    <dt>Nearest continuous wildland</dt><dd>${esc(wild)}</dd>
+    <dt>Wildland within 100 ft</dt><dd>${esc(behind)}</dd>
+    <dt>Woody cover 5–30 ft</dt><dd>${b.w1}%</dd>
+    <dt>Woody cover 30–100 ft</dt><dd>${b.w2}%</dd>
+    <dt>Tallest tree within 30 ft</dt><dd>${b.tt?b.tt+" ft":"—"}</dd>
+    <dt>Canopy over roof</dt><dd>${b.ro}%</dd>
+    <dt>Ground slope</dt><dd>${b.sl}% average${b.ps?" · sits above the fuel":""}</dd>
+    <dt>Buildings within 30 ft</dt><dd>${b.n30}${b.nb>=0?" (nearest "+b.nb+" ft)":""}</dd>
+    <dt>Sheds within 30 ft</dt><dd>${b.ob}</dd>
+    <dt>Nearest hydrant</dt><dd>${b.hy>=0?fmt(b.hy)+" ft":"—"}</dd>
+   </dl>
+   <div class="btns"><button class="b" id="zoomTo">Zoom to building</button><button class="b" id="copyAddr">Copy address</button></div>`;
+  $("zoomTo").onclick=()=>map.flyTo(b.c,18.5,{duration:.6});
+  $("copyAddr").onclick=async e=>{try{await navigator.clipboard.writeText(b.a||b.n||(b.c.join(", ")));e.target.textContent="Copied";}catch(err){e.target.textContent="Copy blocked";}};
+}
+
+function select(i,zoom){
+  sel=i;const b=B[i];selG.clearLayers();
+  const ll=b.g[0].map(p=>[p[1],p[0]]);
+  L.polygon(ll,{pane:"selp",color:"#ffffff",weight:6,fill:false,interactive:false}).addTo(selG);
+  L.polygon(ll,{pane:"selp",color:"#111",weight:2.5,fill:false,interactive:false}).addTo(selG);
+  card(b);
+  if(zoom) map.flyTo(b.c,Math.max(map.getZoom(),17.5),{duration:.6});
+  for(const li of document.querySelectorAll("#list li")) li.classList.toggle("on",+li.dataset.i===i);
+}
+
+function applyFilter(){
+  applyVis();
+  const qq=q.trim().toLowerCase();
+  filtered=B.filter(b=>on.has(b.r)&&(!addrOnly||b.a)&&(!qq||(b.a+" "+b.n).toLowerCase().includes(qq)));
+  shown=120;renderList();
+}
+function renderList(){
+  const L_=$("list");
+  if(!filtered.length){L_.innerHTML=`<li class="empty-list">No buildings match. Turn a rating back on or clear the search.</li>`;$("more").hidden=true;$("lnote").textContent="0 buildings";return;}
+  L_.innerHTML=filtered.slice(0,shown).map(b=>`<li data-i="${b.i}" tabindex="0" class="${b.i===sel?"on":""}"><span class="bd s${b.r}">${b.s}</span><span class="ad">${esc(label(b))}</span><span class="wy">${esc(why(b))}</span></li>`).join("");
+  $("more").hidden=shown>=filtered.length;
+  $("lnote").textContent=`${fmt(filtered.length)} buildings, highest score first`+(addrOnly?"":" (including unaddressed outbuildings)");
+}
+
+$("list").addEventListener("click",e=>{const li=e.target.closest("li[data-i]");if(li) select(+li.dataset.i,true);});
+$("list").addEventListener("keydown",e=>{if(e.key==="Enter"){const li=e.target.closest("li[data-i]");if(li) select(+li.dataset.i,true);}});
+$("more").onclick=()=>{shown+=120;renderList();};
+$("q").addEventListener("input",e=>{q=e.target.value;applyFilter();});
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&filtered.length) select(filtered[0].i,true);});
+$("addrOnly").onchange=e=>{addrOnly=e.target.checked;applyFilter();};
+for(const ch of document.querySelectorAll(".chip")) ch.onclick=()=>{const r=+ch.dataset.r;on.has(r)?on.delete(r):on.add(r);ch.setAttribute("aria-pressed",on.has(r));applyFilter();};
+$("copy").onclick=async e=>{
+  const q2=s=>/[",]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;
+  const rows=["address,near_address,score,rating,nearest_wildland_ft,nearest_wildland_fuel,woody_5_30ft_pct,woody_30_100ft_pct,canopy_over_roof_pct,above_fuel,lat,lon"]
+   .concat(filtered.map(b=>[q2(b.a),q2(b.n),b.s,RN[b.r],b.dw,q2(FUEL[b.f]),b.w1,b.w2,b.ro,b.ps?"yes":"no",b.c[0],b.c[1]].join(",")));
+  try{await navigator.clipboard.writeText(rows.join("\n"));e.target.textContent=`Copied ${fmt(filtered.length)} rows`;}catch(err){e.target.textContent="Copy blocked";}
+  setTimeout(()=>{e.target.textContent="Copy list";},2500);
+};
+
+function legend(){
+  const lg=$("legend");
+  if(!$("tFuel").checked){lg.hidden=true;return;}
+  lg.hidden=false;lg.innerHTML="<b>Continuous wildland (5 ac+)</b>"+FUEL.slice(1).map((f,k)=>`<div><i style="background:${FCOL[k+1]}"></i>${f}</div>`).join("");
+}
+let fuelLoaded=false,hydLoaded=false;
+$("tImg").onchange=e=>{e.target.checked?(map.addLayer(imgG),loadChunks()):map.removeLayer(imgG);};
+$("tRoads").onchange=e=>{e.target.checked?map.addLayer(roadG):map.removeLayer(roadG);};
+$("tFuel").onchange=async e=>{
+  legend();
+  if(!e.target.checked){map.removeLayer(fuelG);return;}
+  if(!fuelLoaded){setLoad("Loading wildland fuel…");try{const fj=await getJSON("fuel.json","Wildland fuel");
+    L.geoJSON(fj,{renderer:rF,pane:"fuel",interactive:false,style:f=>({stroke:false,fillColor:FCOL[f.properties.f],fillOpacity:.5})}).addTo(fuelG);fuelLoaded=true;}catch(err){setLoad("Could not load fuel layer");return;}setLoad("");}
+  map.addLayer(fuelG);
+};
+$("tHyd").onchange=async e=>{
+  if(!e.target.checked){map.removeLayer(hydG);return;}
+  if(!hydLoaded){try{const hj=await getJSON("hydrants.json");for(const p of hj) L.circleMarker(p,{renderer:rH,pane:"hyd",radius:3.5,color:"#fff",weight:1,fillColor:"#1f6fd1",fillOpacity:1,interactive:false}).addTo(hydG);hydLoaded=true;}catch(err){setLoad("Could not load hydrants");return;}}
+  map.addLayer(hydG);
+};
+
+async function init(){
+  try{
+    setLoad("Loading map…");
+    const [ch,dj,rj]=await Promise.all([getJSON("chunks.json"),getJSON("districts.json"),getJSON("roads.json")]);
+    CH=ch;
+    L.imageOverlay("img/ov.jpg",CH.ov,{pane:"img",interactive:false}).addTo(imgG);
+    let wb=null;
+    L.geoJSON(dj,{pane:"selp",interactive:false,style:f=>f.properties.name==="Westerly Fire"?{color:"#ffffff",weight:3,dashArray:"8 6",fill:false,opacity:.95}:{color:"#ffffff",weight:1.2,dashArray:"3 5",fill:false,opacity:.6},
+      onEachFeature:(f,l)=>{if(f.properties.name==="Westerly Fire") wb=l.getBounds();}}).addTo(map);
+    if(wb) map.fitBounds(wb,{padding:[10,10]});
+    L.geoJSON(rj,{renderer:rR,pane:"roads",style:{color:"#ffffff",weight:1.3,opacity:.75},
+      onEachFeature:(f,l)=>{if(f.properties.n) l.bindTooltip(f.properties.n,{sticky:true,direction:"top",opacity:.92});}}).addTo(roadG);
+    B=await getJSON("buildings.json","Loading buildings");
+    setLoad("Drawing "+fmt(B.length)+" buildings…");
+    await new Promise(r=>setTimeout(r,20));
+    const cnt=[0,0,0,0];let w100=0,w10=0;
+    for(const b of B){
+      cnt[b.r]++;if(b.f&&b.dw<=100)w100++;if(b.f&&b.dw<=10)w10++;
+      const p=L.polygon(b.g[0].map(x=>[x[1],x[0]]),{renderer:rB,color:"#1c2620",weight:.7,fillColor:RCOL[b.r],fillOpacity:.82});
+      p.on("click",()=>select(b.i,false));
+      p.bindTooltip(()=>esc(label(b))+" · "+b.s+" "+RN[b.r],{sticky:true,direction:"top",opacity:.92});
+      p.addTo(polyG[b.r]);
+      const d=L.circleMarker(b.c,{renderer:rB,radius:b.r>=2?3.4:2.6,color:"#1c2620",weight:.6,fillColor:RCOL[b.r],fillOpacity:.95});
+      d.on("click",()=>select(b.i,true));
+      d.bindTooltip(()=>esc(label(b))+" · "+b.s+" "+RN[b.r],{sticky:true,direction:"top",opacity:.92});
+      d.addTo(dotG[b.r]);
+    }
+    for(const r of [0,1,2,3]) $("c"+r).textContent=fmt(cnt[r]);
+    $("w100").textContent=fmt(w100);$("w10").textContent=fmt(w10);
+    mode=map.getZoom()>=15.5?"poly":"dot";applyFilter();loadChunks();setLoad("");
+  }catch(err){setLoad("Something failed while loading: "+err.message);}
+}
+init();
+}
+</script>
+</body>
+</html>
