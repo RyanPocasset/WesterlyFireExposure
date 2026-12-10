@@ -2,7 +2,7 @@
 
 **PPLT · AGIKS**, December 2026
 
-An interactive map that scores every building over 400 sq ft in the Westerly Fire District (Westerly, RI) from 0 to 100 for wildfire exposure. It's built for pre-incident planning and homeowner outreach. Tap a building to see its score and what drives it, work down the ranked list, or copy a filtered address list as CSV.
+An interactive map that scores every building over 400 sq ft in the Westerly Fire District (Westerly, RI) from 0 to 100 for wildfire exposure. It's built for pre-incident planning and homeowner outreach. Tap a building to see its score and what drives it, work down the ranked list, or copy a filtered address list as CSV. A wildfire hazard layer from PPLT's Google Earth Engine tool sits under the buildings for context.
 
 ## Opening the map
 
@@ -31,6 +31,34 @@ The repository root is the website. Turn on GitHub Pages under **Settings → Pa
 
 Of these, 2,104 are within 100 ft of continuous wildland, and 318 are within 10 ft.
 
+## The wildfire hazard layer
+
+The coloured ground layer under the buildings comes from PPLT's RI Wildfire Hazard Map, a Google Earth Engine tool ([open it live](https://projectloxia.projects.earthengine.app/view/ri-wildfire-hazard-map)).
+
+**What the tool does.** It rates all of Rhode Island from Very Low to Very High, every day. It starts from the state's wildfire risk study by RIDEM and Technosylva, which mapped where a fire would do the most damage. Then it adjusts that for the day: how hot, dry and windy it is, how dry the ground and heavy fuels have become, and whether leaves are out, snow is down, it just rained, or the ground is wet.
+
+**What the map holds.** A saved copy of one day's rating, currently weather day 7 December 2026. It doesn't change on its own. Each building's card shows the highest class within 100 ft. The building score doesn't use the hazard layer.
+
+**What a refresh does.** It pulls the tool's rating for a newer day and swaps it in. On a dry, windy spring day before leaf-out, more of the map moves up into orange and red. After rain or snow, or once the trees leaf out, it drops back toward green. The hazard layer, its dates and the line on each card update; the building scores don't.
+
+### Refreshing it
+
+From the repository root:
+
+```
+python analysis/gee_hazard_pull.py --detect-only   # quick check: reads the app's dates and finds the hazard layer
+python analysis/gee_hazard_pull.py                 # full refresh, about 15 minutes
+```
+
+It needs Python with playwright, numpy, pillow, geopandas, rasterio and pyproj, plus Google Chrome (set `CHROME` if it isn't at `/usr/bin/google-chrome`). It rewrites `img/hazard.png`, `hazard.json` and the hazard fields in `buildings.json`. Commit those three files to publish the refresh.
+
+**Technical detail.** The layer is the app's "hazard class (fixed breaks)". It is expected loss from the RIDEM/Technosylva net response, multiplied by:
+
+- fire-weather percentile (Fosberg index, gridMET)
+- drought depth (1000-hour fuel dryness)
+
+It is then gated by fuel type for leaf-on (VIIRS NDVI), wetland (SPEI-90d), snow and rain. Classes are fixed percentiles (40, 60, 75, 90, 97) of the report's expected loss. Tiles are pulled at zoom 15, about 3.6 m per pixel.
+
 ## What it does not see
 
 - **The first 5 ft around the house.** Mulch, decks, woodpiles, gutters, vents and building materials need eyes on site.
@@ -48,10 +76,11 @@ The scores are tied to street addresses. They are a screening tool for departmen
 - USDA NAIP, August 2025 (0.6 m, 4-band), via Microsoft Planetary Computer
 - RIGIS: 2022 building footprints, E-911 sites, road centerlines, hydrants, 2020 land use and land cover, wetlands
 - RIDEM Forest Fire Program: Municipal Fire Districts
+- PPLT RI Wildfire Hazard Map (Google Earth Engine app), built on the RIDEM/Technosylva Rhode Island Wildfire Fuels Mapping and Risk Assessment
 
 ## Repository layout
 
-- `index.html`, `leaflet.css`, `*.json`, `img/`: the web map (Leaflet 1.9.4 loads from cdnjs; imagery is pre-cut NAIP 2025 in `img/`)
+- `index.html`, `leaflet.css`, `*.json`, `img/`: the web map (Leaflet 1.9.4 loads from cdnjs; imagery is pre-cut NAIP 2025 in `img/`; `img/hazard.png` and `hazard.json` hold the hazard layer and its dates)
 - `data/Westerly_FD_Building_Exposure_Dec2026.gpkg`: in EPSG:26919, with three layers:
   - `buildings_scored`: every score component
   - `wildland_fuel_5ac_plus`
@@ -65,6 +94,7 @@ The scores are tied to street addresses. They are a screening tool for departmen
   5. `naip_ndvi.py`
   6. `score.py`
   7. `map_assets.py` and `map_roads.py`
+  8. `gee_hazard_pull.py` (the hazard layer; rerun any time to refresh it)
 
   `qa_chips.py` renders imagery check panels. The raw LiDAR and NAIP downloads (about 3.3 GB) are not included; the scripts fetch them again.
 

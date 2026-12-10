@@ -42,7 +42,7 @@ h1{font:600 clamp(28px,3.3vw,44px)/1.07 var(--fd);margin:.35em 0 .3em;max-width:
 .tools{position:absolute;z-index:800;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
 .tools label{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px;border-radius:8px;background:var(--panel);color:var(--ink);font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
 .tools input{width:18px;height:18px;accent-color:var(--accent)}
-.legend{position:absolute;z-index:800;right:12px;bottom:12px;background:var(--panel);color:var(--ink);padding:10px 12px;border-radius:8px;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:240px}
+.legend{position:absolute;z-index:800;right:12px;top:12px;max-height:calc(100% - 90px);overflow:auto;background:var(--panel);color:var(--ink);padding:10px 12px;border-radius:8px;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:240px}
 .legend div{display:flex;gap:8px;align-items:center;margin:2px 0}.legend i{width:14px;height:14px;border-radius:3px;flex:none}
 #loading{position:absolute;z-index:900;left:50%;top:14px;transform:translateX(-50%);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:8px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .side{padding:18px max(2.5vw,16px) 40px}
@@ -77,6 +77,10 @@ ol#list{list-style:none;padding:0;margin:10px 0 0;border-top:1px solid var(--rul
 #list .bd.s3{color:#fff}
 #list .ad{font-weight:600}#list .wy{font-size:13px;color:var(--muted)}
 .empty-list{padding:14px 4px;color:var(--muted)}
+details.about{margin-top:16px;background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:4px 18px}
+details.about summary{font:600 18px var(--fd);cursor:pointer;min-height:44px;display:flex;align-items:center}
+details.about p{font-size:15px;margin:0 0 10px}details.about p:last-child{margin-bottom:14px}
+.lk{background:none;border:0;padding:4px 0;margin-top:4px;color:var(--accent);font:600 13px var(--fb);text-decoration:underline;cursor:pointer;min-height:32px}
 details.methods{margin-top:26px;border-top:1px solid var(--rule);padding-top:12px}
 details.methods summary{font:600 20px var(--fd);cursor:pointer;min-height:44px;display:flex;align-items:center}
 details.methods h3{font:600 17px var(--fb);margin:18px 0 6px}
@@ -89,6 +93,10 @@ footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-
 .leaflet-container{font-family:var(--fb)}
 .leaflet-tooltip{font:13px var(--fb);padding:3px 7px}
 .leaflet-bar a{color:#1c2620}
+.hz{image-rendering:pixelated}
+.tools .op{gap:8px}.tools .op input[type=range]{width:96px;height:auto;accent-color:var(--accent)}
+.legend h4{margin:8px 0 2px;font:600 13px var(--fb)}.legend h4:first-child{margin-top:0}.legend .sm{color:var(--muted);font-size:12px;margin:0 0 4px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.25)}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.mapcol{position:relative;height:64vh;border-right:0;border-bottom:1px solid var(--rule)}.legend{display:none}}
 @media(max-width:600px){.stat{display:none}.bar{grid-template-columns:8.5em minmax(0,1fr) 3.4em}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none!important}}
@@ -116,6 +124,8 @@ footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-
     <div id="loading">Loading map…</div>
     <div class="tools">
       <label><input type="checkbox" id="tImg" checked> Imagery</label>
+      <label><input type="checkbox" id="tHaz" checked> GEE hazard</label>
+      <label class="op"><span>Opacity</span><input type="range" id="hazOp" min="10" max="100" value="60" aria-label="GEE hazard opacity"></label>
       <label><input type="checkbox" id="tFuel"> Wildland fuel</label>
       <label><input type="checkbox" id="tRoads" checked> Roads</label>
       <label><input type="checkbox" id="tHyd"> Hydrants</label>
@@ -128,11 +138,21 @@ footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-
       <p style="margin:0">Tap any building on the map, or pick one from the list, to see its score and what drives it.</p>
     </article>
 
+    <details class="about" id="hzAbout">
+      <summary>About the wildfire hazard layer</summary>
+      <p><b>What the tool does.</b> PPLT built a wildfire hazard tool in Google Earth Engine that rates all of Rhode Island from Very Low to Very High, every day. It starts from the state's wildfire risk study by RIDEM and Technosylva, which mapped where a fire would do the most damage, then adjusts that for the day: how hot, dry and windy it is, how dry the ground and heavy fuels have become, and whether leaves are out, snow is down, it just rained, or the ground is wet.</p>
+      <p><b>What you see here.</b> A saved copy of the tool's rating for <span data-hz="weather_day">7 December 2026</span>, pulled on <span data-hz="pulled">9 December 2026</span>. It does not change on its own.</p>
+      <p><b>What a refresh does.</b> A refresh pulls the tool's rating for a newer day and swaps it in. On a dry, windy spring day before the leaves come out, more of the map moves up into orange and red. After rain or snow, or once the trees leaf out, it drops back toward green. The coloured ground layer and the "GEE hazard within 100 ft" line on each building's card update. The building scores stay the same, because they measure the fuel around each building, not the weather.</p>
+      <p><b>Getting a refresh.</b> PPLT-AGIKS reruns one script in the project's repository (<code>analysis/gee_hazard_pull.py</code>), which takes about 15 minutes. For today's live rating at any time, open the tool itself: <a href="https://projectloxia.projects.earthengine.app/view/ri-wildfire-hazard-map">RI Wildfire Hazard Map</a>.</p>
+      <p><b>When the two disagree.</b> The hazard layer counts what a fire could damage, so busy streets next to woods can read high even when each house has little brush around it. Buildings where both are high make the short list: leave only the Very High and High chips on and tick "GEE High+ within 100 ft".</p>
+    </details>
+
     <section class="listbox">
       <h2>Highest exposure first</h2>
       <div class="lh">
         <input type="search" id="q" placeholder="Search an address or street" aria-label="Search an address or street">
         <label><input type="checkbox" id="addrOnly" checked> E-911 addresses only</label>
+        <label><input type="checkbox" id="gHi"> GEE High+ within 100 ft</label>
         <button class="b" id="copy">Copy list</button>
       </div>
       <p class="note" id="lnote">Loading…</p>
@@ -156,6 +176,8 @@ footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-
       </table>
       </div>
       <p>Ratings: Low 0–19, Moderate 20–39, High 40–59, Very High 60 and up. The weights are starting values; tune them against where fires have actually run.</p>
+      <h3>Wildfire hazard underlay</h3>
+      <p>The coloured ground layer is the "hazard class (fixed breaks)" layer from PPLT's RI Wildfire Hazard Map (Google Earth Engine): expected loss from the RIDEM/Technosylva net response, multiplied by the fire-weather percentile (Fosberg index) and drought depth (1000-hour fuel dryness), with leaf-on, wetland, snow and rain gates by fuel type. Classes are fixed percentiles (40, 60, 75, 90, 97) of the report's expected loss. This copy is for weather day <span data-hz="weather_day">7 December 2026</span> (<span data-hz="weather_source">gridMET, early</span>), with phenology from VIIRS NDVI on <span data-hz="phenology">24 October 2026</span> and SPEI-90d on <span data-hz="spei">1 December 2026</span>. Tiles were pulled at about 3.6 m per pixel. The building score does not use it; each card shows the highest class within 100 ft.</p>
       <h3>What it does not see</h3>
       <ul>
         <li>The first 5 ft around the house: mulch, decks, woodpiles, gutters, vents, and what the house is built of. Those need eyes on site.</li>
@@ -165,7 +187,7 @@ footer{padding:16px max(4vw,16px) 28px;color:var(--muted);font-size:13px;border-
       </ul>
       <p><b>Handle with care:</b> address-level scores are for department planning and homeowner outreach. They are not an inspection or an insurance rating, so keep this page inside the department.</p>
       <h3>Sources</h3>
-      <p>USGS 3DEP Rhode Island Statewide 2022 LiDAR (about 8 points per m² used); USDA NAIP August 2025 via Microsoft Planetary Computer; RIGIS 2022 building footprints, E-911 addresses, roads and hydrants, 2020 land use and land cover, wetlands; RIDEM Forest Fire Program municipal fire districts.</p>
+      <p>USGS 3DEP Rhode Island Statewide 2022 LiDAR (about 8 points per m² used); USDA NAIP August 2025 via Microsoft Planetary Computer; RIGIS 2022 building footprints, E-911 addresses, roads and hydrants, 2020 land use and land cover, wetlands; RIDEM Forest Fire Program municipal fire districts; PPLT RI Wildfire Hazard Map (Google Earth Engine app) on the RIDEM/Technosylva Rhode Island Wildfire Fuels Mapping and Risk Assessment.</p>
     </details>
   </aside>
 </main>
@@ -178,12 +200,17 @@ const FUEL=["—","Conifer / mixed forest","Hardwood forest","Brush / old field"
 const FCOL=["#000","#2f5d3a","#7a9a35","#b8973a","#dcc57e","#7cb9a3","#4b7c74","#a2b878"];
 const RN=["Low","Moderate","High","Very High"];
 const RCOL=["#cfd9d1","#f2c94c","#ee7d22","#c62a1c"];
+const HZ=["Very Low / net benefit","Low","Moderate","Elevated","High","Very High"];
+const HZC=["#1a9850","#91cf60","#d9ef8b","#fee08b","#fc8d59","#d73027"];
+let HZDAY="7 Dec 2026";
+let HZM={weather_day:"7 December 2026",weather_short:"7 Dec 2026",weather_source:"gridMET, early",phenology:"24 October 2026",spei:"1 December 2026",pulled:"9 December 2026"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>Number(n).toLocaleString("en-US");
 const loadEl=$("loading");
 const setLoad=t=>{loadEl.textContent=t;loadEl.hidden=!t};
-let B=[],CH=null,on=new Set([0,1,2,3]),q="",addrOnly=true,shown=120,sel=-1,filtered=[];
+let B=[],CH=null,on=new Set([0,1,2,3]),q="",addrOnly=true,gHi=false,shown=120,sel=-1,filtered=[],hazLayer=null;
+const outline=()=>$("tHaz").checked?"#ffffff":"#1c2620";
 
 async function getJSON(url,label){
   const r=await fetch(url);
@@ -195,10 +222,10 @@ async function getJSON(url,label){
 }
 
 const map=L.map("map",{preferCanvas:true,attributionControl:false,minZoom:12,maxZoom:20,zoomSnap:0.5});
-for(const [p,z] of [["img",250],["fuel",330],["roads",360],["bldg",400],["hyd",420],["selp",450]]) map.createPane(p).style.zIndex=z;
+for(const [p,z] of [["img",250],["haz",300],["fuel",330],["roads",360],["bldg",400],["hyd",420],["selp",450]]) map.createPane(p).style.zIndex=z;
 const rB=L.canvas({pane:"bldg",tolerance:2}),rR=L.canvas({pane:"roads",tolerance:4}),rF=L.canvas({pane:"fuel"}),rH=L.canvas({pane:"hyd"});
 map.setView([41.372,-71.82],13);
-const imgG=L.layerGroup().addTo(map),roadG=L.layerGroup().addTo(map),fuelG=L.layerGroup(),hydG=L.layerGroup(),selG=L.layerGroup().addTo(map);
+const hazG=L.layerGroup(),imgG=L.layerGroup().addTo(map),roadG=L.layerGroup().addTo(map),fuelG=L.layerGroup(),hydG=L.layerGroup(),selG=L.layerGroup().addTo(map);
 const dotG=[0,1,2,3].map(()=>L.layerGroup()),polyG=[0,1,2,3].map(()=>L.layerGroup());
 let mode="dot";
 function applyVis(){
@@ -245,6 +272,7 @@ function card(b){
     <dt>Ground slope</dt><dd>${b.sl}% average${b.ps?" · sits above the fuel":""}</dd>
     <dt>Buildings within 30 ft</dt><dd>${b.n30}${b.nb>=0?" (nearest "+b.nb+" ft)":""}</dd>
     <dt>Sheds within 30 ft</dt><dd>${b.ob}</dd>
+    <dt>GEE hazard within 100 ft</dt><dd>${b.hz>=0?`<span class="sw" style="background:${HZC[b.hz]}"></span>${HZ[b.hz]} at most`+(b.hm>=0&&b.hm!==b.hz?`, mostly ${HZ[b.hm]}`:"")+` (${HZDAY})`:"No data"}</dd>
     <dt>Nearest hydrant</dt><dd>${b.hy>=0?fmt(b.hy)+" ft":"—"}</dd>
    </dl>
    <div class="btns"><button class="b" id="zoomTo">Zoom to building</button><button class="b" id="copyAddr">Copy address</button></div>`;
@@ -265,7 +293,7 @@ function select(i,zoom){
 function applyFilter(){
   applyVis();
   const qq=q.trim().toLowerCase();
-  filtered=B.filter(b=>on.has(b.r)&&(!addrOnly||b.a)&&(!qq||(b.a+" "+b.n).toLowerCase().includes(qq)));
+  filtered=B.filter(b=>on.has(b.r)&&(!addrOnly||b.a)&&(!gHi||b.hz>=4)&&(!qq||(b.a+" "+b.n).toLowerCase().includes(qq)));
   shown=120;renderList();
 }
 function renderList(){
@@ -282,21 +310,27 @@ $("more").onclick=()=>{shown+=120;renderList();};
 $("q").addEventListener("input",e=>{q=e.target.value;applyFilter();});
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&filtered.length) select(filtered[0].i,true);});
 $("addrOnly").onchange=e=>{addrOnly=e.target.checked;applyFilter();};
+$("gHi").onchange=e=>{gHi=e.target.checked;applyFilter();};
 for(const ch of document.querySelectorAll(".chip")) ch.onclick=()=>{const r=+ch.dataset.r;on.has(r)?on.delete(r):on.add(r);ch.setAttribute("aria-pressed",on.has(r));applyFilter();};
 $("copy").onclick=async e=>{
   const q2=s=>/[",]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;
-  const rows=["address,near_address,score,rating,nearest_wildland_ft,nearest_wildland_fuel,woody_5_30ft_pct,woody_30_100ft_pct,canopy_over_roof_pct,above_fuel,lat,lon"]
-   .concat(filtered.map(b=>[q2(b.a),q2(b.n),b.s,RN[b.r],b.dw,q2(FUEL[b.f]),b.w1,b.w2,b.ro,b.ps?"yes":"no",b.c[0],b.c[1]].join(",")));
+  const rows=["address,near_address,score,rating,nearest_wildland_ft,nearest_wildland_fuel,woody_5_30ft_pct,woody_30_100ft_pct,canopy_over_roof_pct,above_fuel,gee_hazard_max_100ft,lat,lon"]
+   .concat(filtered.map(b=>[q2(b.a),q2(b.n),b.s,RN[b.r],b.dw,q2(FUEL[b.f]),b.w1,b.w2,b.ro,b.ps?"yes":"no",b.hz>=0?HZ[b.hz]:"",b.c[0],b.c[1]].join(",")));
   try{await navigator.clipboard.writeText(rows.join("\n"));e.target.textContent=`Copied ${fmt(filtered.length)} rows`;}catch(err){e.target.textContent="Copy blocked";}
   setTimeout(()=>{e.target.textContent="Copy list";},2500);
 };
 
 function legend(){
-  const lg=$("legend");
-  if(!$("tFuel").checked){lg.hidden=true;return;}
-  lg.hidden=false;lg.innerHTML="<b>Continuous wildland (5 ac+)</b>"+FUEL.slice(1).map((f,k)=>`<div><i style="background:${FCOL[k+1]}"></i>${f}</div>`).join("");
+  const lg=$("legend");let h="";
+  if($("tHaz").checked) h+=`<h4>GEE wildfire hazard</h4><p class="sm">Expected loss, weather day ${esc(HZDAY)}</p>`+HZ.map((t,k)=>`<div><i style="background:${HZC[k]}"></i>${t}</div>`).join("")+`<button class="lk" type="button" data-about>About this layer and refreshing</button>`;
+  if($("tFuel").checked) h+="<h4>Continuous wildland (5 ac+)</h4>"+FUEL.slice(1).map((f,k)=>`<div><i style="background:${FCOL[k+1]}"></i>${f}</div>`).join("");
+  lg.hidden=!h;lg.innerHTML=h;
 }
+$("legend").addEventListener("click",e=>{if(e.target.closest("[data-about]")){const d=$("hzAbout");d.open=true;d.scrollIntoView({block:"start"});}});
+function restyle(){const c=outline();for(const g of [...polyG,...dotG]) g.eachLayer(l=>l.setStyle({color:c}));}
 let fuelLoaded=false,hydLoaded=false;
+$("tHaz").onchange=e=>{e.target.checked?map.addLayer(hazG):map.removeLayer(hazG);restyle();legend();};
+$("hazOp").oninput=e=>{if(hazLayer) hazLayer.setOpacity(e.target.value/100);};
 $("tImg").onchange=e=>{e.target.checked?(map.addLayer(imgG),loadChunks()):map.removeLayer(imgG);};
 $("tRoads").onchange=e=>{e.target.checked?map.addLayer(roadG):map.removeLayer(roadG);};
 $("tFuel").onchange=async e=>{
@@ -317,7 +351,12 @@ async function init(){
     setLoad("Loading map…");
     const [ch,dj,rj]=await Promise.all([getJSON("chunks.json"),getJSON("districts.json"),getJSON("roads.json")]);
     CH=ch;
+    try{Object.assign(HZM,await getJSON("hazard.json"));HZDAY=HZM.weather_short||HZDAY;}catch(err){}
+    for(const el of document.querySelectorAll("[data-hz]")) if(HZM[el.dataset.hz]) el.textContent=HZM[el.dataset.hz];
     L.imageOverlay("img/ov.jpg",CH.ov,{pane:"img",interactive:false}).addTo(imgG);
+    hazLayer=L.imageOverlay("img/hazard.png",CH.ov,{pane:"haz",opacity:.6,interactive:false,className:"hz"}).addTo(hazG);
+    if($("tHaz").checked) map.addLayer(hazG);
+    legend();
     let wb=null;
     L.geoJSON(dj,{pane:"selp",interactive:false,style:f=>f.properties.name==="Westerly Fire"?{color:"#ffffff",weight:3,dashArray:"8 6",fill:false,opacity:.95}:{color:"#ffffff",weight:1.2,dashArray:"3 5",fill:false,opacity:.6},
       onEachFeature:(f,l)=>{if(f.properties.name==="Westerly Fire") wb=l.getBounds();}}).addTo(map);
@@ -330,11 +369,11 @@ async function init(){
     const cnt=[0,0,0,0];let w100=0,w10=0;
     for(const b of B){
       cnt[b.r]++;if(b.f&&b.dw<=100)w100++;if(b.f&&b.dw<=10)w10++;
-      const p=L.polygon(b.g[0].map(x=>[x[1],x[0]]),{renderer:rB,color:"#1c2620",weight:.7,fillColor:RCOL[b.r],fillOpacity:.82});
+      const p=L.polygon(b.g[0].map(x=>[x[1],x[0]]),{renderer:rB,color:outline(),weight:.8,fillColor:RCOL[b.r],fillOpacity:.85});
       p.on("click",()=>select(b.i,false));
       p.bindTooltip(()=>esc(label(b))+" · "+b.s+" "+RN[b.r],{sticky:true,direction:"top",opacity:.92});
       p.addTo(polyG[b.r]);
-      const d=L.circleMarker(b.c,{renderer:rB,radius:b.r>=2?3.4:2.6,color:"#1c2620",weight:.6,fillColor:RCOL[b.r],fillOpacity:.95});
+      const d=L.circleMarker(b.c,{renderer:rB,radius:b.r>=2?3.4:2.6,color:outline(),weight:.7,fillColor:RCOL[b.r],fillOpacity:.95});
       d.on("click",()=>select(b.i,true));
       d.bindTooltip(()=>esc(label(b))+" · "+b.s+" "+RN[b.r],{sticky:true,direction:"top",opacity:.92});
       d.addTo(dotG[b.r]);
